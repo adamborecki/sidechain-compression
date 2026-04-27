@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sidechain — Learn Sidechain Compression Interactively</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+
+    <!-- ============ WELCOME SCREEN ============ -->
+    <section id="welcome" class="screen active">
+      <div class="welcome-content">
+        <div class="welcome-hero">
+          <h1 class="logo">Sidechain</h1>
+          <p class="subtitle">
+            Learn <span class="color-pump">pumping</span>,
+            <span class="color-duck">ducking</span>,
+            <span class="color-deess">de-essing</span>, and
+            <span class="color-glue">mix glue</span> — interactively.
+          </p>
+        </div>
+        <button id="start-btn" class="btn btn-primary btn-xl">Start Here</button>
+        <div class="welcome-info">
+          <p>What you'll do:</p>
+          <ul>
+            <li><strong>Lessons</strong> — guided walkthrough of all four use cases</li>
+            <li><strong>Playground</strong> — turn the knobs, see the gain reduction, hear the pump</li>
+            <li><strong>Quiz</strong> — concept and listening questions</li>
+            <li><strong>Challenge</strong> — written reflection to submit for class</li>
+          </ul>
+          <p class="note">Built-in demo audio is synthesized in your browser — no downloads.</p>
+          <p class="note">For the best experience, use headphones.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LOADING SCREEN ============ -->
+    <section id="loading" class="screen">
+      <div class="loading-content">
+        <h2 class="logo">Sidechain</h2>
+        <div class="loading-spinner"></div>
+        <p id="loading-text">Initializing audio engine...</p>
+      </div>
+    </section>
+
+    <!-- ============ MAIN APP ============ -->
+    <section id="main-app" class="screen">
+
+      <!-- Header -->
+      <header id="app-header">
+        <div class="header-left">
+          <h1 class="header-logo">Sidechain</h1>
+        </div>
+        <nav id="mode-nav">
+          <button class="mode-tab active" data-mode="guided">
+            <span class="tab-icon">📖</span> Lessons
+          </button>
+          <button class="mode-tab" data-mode="playground">
+            <span class="tab-icon">🎛️</span> Playground
+          </button>
+          <button class="mode-tab" data-mode="quiz">
+            <span class="tab-icon">❓</span> Quiz
+          </button>
+          <button class="mode-tab" data-mode="challenge">
+            <span class="tab-icon">🎯</span> Challenge
+          </button>
+        </nav>
+        <div class="header-right">
+          <div id="badges-display" title="Badges earned">
+            <span id="badge-count">0</span> 🏆
+          </div>
+          <div id="score-display" title="Total score">
+            <span id="total-score">0</span> ⭐
+          </div>
+        </div>
+      </header>
+
+      <!-- Audio + Visualization Panel -->
+      <div id="audio-panel">
+
+        <!-- Source pair selector -->
+        <div id="source-row">
+          <div class="source-group">
+            <span class="panel-label">Key (sidechain in):</span>
+            <select id="key-source" class="source-select"></select>
+          </div>
+          <div class="source-group">
+            <span class="panel-label">Target (compressed):</span>
+            <select id="target-source" class="source-select"></select>
+          </div>
+          <div id="transport-controls">
+            <button id="play-btn" class="transport-btn" title="Play / Pause">
+              <span class="play-icon">▶</span>
+              <span class="pause-icon hidden">⏸</span>
+            </button>
+            <button id="stop-btn" class="transport-btn" title="Stop">⏹</button>
+            <label class="loop-label" title="Loop playback">
+              <input type="checkbox" id="loop-toggle" checked>
+              <span>Loop</span>
+            </label>
+            <label class="bypass-label" title="A/B bypass — compare against uncompressed">
+              <input type="checkbox" id="bypass-toggle">
+              <span>Bypass</span>
+            </label>
+          </div>
+          <div id="volume-control">
+            <span class="vol-icon">🔊</span>
+            <input type="range" id="master-volume" min="0" max="1" step="0.01" value="0.8">
+            <span id="volume-label">80%</span>
+          </div>
+        </div>
+
+        <!-- Visualization grid -->
+        <div id="viz-grid">
+          <div id="viz-main" class="viz-cell">
+            <div class="viz-header">
+              <span class="viz-title">Signals</span>
+              <span class="viz-legend">
+                <span class="legend-swatch swatch-key"></span>Key
+                <span class="legend-swatch swatch-target"></span>Target (in)
+                <span class="legend-swatch swatch-output"></span>Target (out)
+              </span>
+            </div>
+            <canvas id="signals-canvas"></canvas>
+          </div>
+
+          <div id="viz-gr" class="viz-cell viz-cell-narrow">
+            <div class="viz-header"><span class="viz-title">Gain Reduction</span></div>
+            <div id="gr-meter">
+              <div id="gr-meter-fill"></div>
+              <div id="gr-meter-scale">
+                <span>0</span><span>-6</span><span>-12</span><span>-18</span><span>-24</span>
+              </div>
+            </div>
+            <div id="gr-readout"><span id="gr-value">0.0</span> dB</div>
+          </div>
+
+          <div id="viz-envelope" class="viz-cell">
+            <div class="viz-header">
+              <span class="viz-title">Envelope &amp; Threshold</span>
+              <span class="viz-legend">
+                <span class="legend-swatch swatch-env"></span>Sidechain envelope
+                <span class="legend-swatch swatch-thresh"></span>Threshold
+              </span>
+            </div>
+            <canvas id="envelope-canvas"></canvas>
+          </div>
+
+          <div id="viz-pump" class="viz-cell">
+            <div class="viz-header">
+              <span class="viz-title">Output Gain (the pump)</span>
+              <span class="viz-legend">
+                <span class="legend-swatch swatch-pump"></span>Linear gain over time
+              </span>
+            </div>
+            <canvas id="pump-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ CONTENT PANELS ============ -->
+      <div id="content-area">
+
+        <!-- LESSONS / GUIDED -->
+        <div id="guided-panel" class="content-panel active">
+          <div id="guided-layout">
+            <div id="guided-sidebar">
+              <h3>Lessons</h3>
+              <ol id="lesson-list"></ol>
+            </div>
+            <div id="guided-main">
+              <div id="lesson-header">
+                <h2 id="lesson-title"></h2>
+                <span id="step-counter"></span>
+              </div>
+              <div id="lesson-content">
+                <div id="step-text"></div>
+                <div id="step-listen-for" class="hidden">
+                  <span class="listen-icon">👂</span>
+                  <span id="listen-for-text"></span>
+                </div>
+                <div id="step-controls" class="hidden"></div>
+                <div id="step-presets" class="hidden"></div>
+                <div id="step-question" class="hidden">
+                  <p id="question-text"></p>
+                  <div id="question-options"></div>
+                  <div id="question-feedback" class="hidden"></div>
+                </div>
+              </div>
+              <div id="lesson-nav">
+                <button id="prev-step-btn" class="btn btn-secondary" disabled>← Back</button>
+                <div id="step-dots"></div>
+                <button id="next-step-btn" class="btn btn-primary">Next →</button>
+              </div>
+            </div>
+          </div>
+          <div id="guided-progress">
+            <div id="progress-bar"><div id="progress-fill"></div></div>
+            <span id="progress-text"></span>
+          </div>
+        </div>
+
+        <!-- PLAYGROUND -->
+        <div id="playground-panel" class="content-panel">
+          <div id="playground-header">
+            <h2>Playground</h2>
+            <p>Turn the knobs and listen. Use the use-case shortcuts to load a sensible starting point.</p>
+          </div>
+
+          <div id="usecase-row">
+            <span class="panel-label">Use case:</span>
+            <button class="usecase-btn color-pump" data-usecase="pumping">🪩 Pumping (EDM)</button>
+            <button class="usecase-btn color-duck" data-usecase="ducking">🎙️ Ducking (broadcast)</button>
+            <button class="usecase-btn color-deess" data-usecase="deess">💨 De-Ess (vocal)</button>
+            <button class="usecase-btn color-glue" data-usecase="glue">🔗 Mix Glue (bus)</button>
+          </div>
+
+          <div id="knob-grid">
+            <div class="knob-cell">
+              <label class="knob-label">Threshold</label>
+              <input type="range" id="k-threshold" min="-60" max="0" step="0.1" value="-20">
+              <div class="knob-value"><span id="k-threshold-val">-20.0</span> dB</div>
+            </div>
+            <div class="knob-cell">
+              <label class="knob-label">Ratio</label>
+              <input type="range" id="k-ratio" min="1" max="20" step="0.1" value="4">
+              <div class="knob-value"><span id="k-ratio-val">4.0</span> : 1</div>
+            </div>
+            <div class="knob-cell">
+              <label class="knob-label">Attack</label>
+              <input type="range" id="k-attack" min="0" max="1" step="0.001" value="0.2">
+              <div class="knob-value"><span id="k-attack-val">5.0 ms</span></div>
+            </div>
+            <div class="knob-cell">
+              <label class="knob-label">Release</label>
+              <input type="range" id="k-release" min="0" max="1" step="0.001" value="0.5">
+              <div class="knob-value"><span id="k-release-val">120 ms</span></div>
+            </div>
+            <div class="knob-cell">
+              <label class="knob-label">Makeup</label>
+              <input type="range" id="k-makeup" min="0" max="24" step="0.1" value="0">
+              <div class="knob-value"><span id="k-makeup-val">0.0</span> dB</div>
+            </div>
+            <div class="knob-cell">
+              <label class="knob-label">SC HPF</label>
+              <input type="range" id="k-hpf" min="0" max="1" step="0.001" value="0">
+              <div class="knob-value"><span id="k-hpf-val">Off</span></div>
+            </div>
+          </div>
+
+          <div id="preset-row">
+            <span class="panel-label">Presets:</span>
+            <button class="preset-btn" data-preset="subtle">Subtle</button>
+            <button class="preset-btn" data-preset="classic">Classic Pump</button>
+            <button class="preset-btn" data-preset="aggressive">Aggressive</button>
+            <button class="preset-btn" data-preset="broadcast">Broadcast Duck</button>
+            <button class="preset-btn" data-preset="deess">De-Ess</button>
+            <button class="preset-btn" data-preset="glue">Glue</button>
+            <button class="preset-btn" data-preset="reset">Reset</button>
+          </div>
+        </div>
+
+        <!-- QUIZ -->
+        <div id="quiz-panel" class="content-panel">
+          <div id="quiz-start">
+            <h2>Quiz</h2>
+            <p>Test your understanding of sidechain compression — concept, controls, and use cases.</p>
+            <div id="quiz-options">
+              <label>Number of questions:
+                <select id="quiz-count">
+                  <option value="5">5 (Quick)</option>
+                  <option value="10" selected>10 (Standard)</option>
+                  <option value="15">15 (Full)</option>
+                </select>
+              </label>
+            </div>
+            <button id="quiz-start-btn" class="btn btn-primary btn-lg">Start Quiz</button>
+            <div id="quiz-best-score" class="hidden">
+              <p>Your best score: <span id="best-score-val">0</span>%</p>
+            </div>
+          </div>
+          <div id="quiz-active" class="hidden">
+            <div id="quiz-progress">
+              <span id="quiz-question-num"></span>
+              <div id="quiz-progress-bar"><div id="quiz-progress-fill"></div></div>
+              <span id="quiz-score-live">Score: <span id="quiz-current-score">0</span></span>
+            </div>
+            <div id="quiz-question-area">
+              <p id="quiz-question-text"></p>
+              <div id="quiz-listen-btn-wrap" class="hidden">
+                <button id="quiz-listen-btn" class="btn btn-secondary">🔊 Listen</button>
+              </div>
+              <div id="quiz-answers"></div>
+            </div>
+            <div id="quiz-feedback" class="hidden">
+              <p id="quiz-feedback-text"></p>
+              <button id="quiz-next-btn" class="btn btn-primary">Next Question →</button>
+            </div>
+          </div>
+          <div id="quiz-results" class="hidden">
+            <h2>Quiz Complete!</h2>
+            <div id="quiz-final-score"></div>
+            <div id="quiz-breakdown"></div>
+            <div id="quiz-results-actions">
+              <button id="quiz-retry-btn" class="btn btn-primary">Try Again</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CHALLENGE -->
+        <div id="challenge-panel" class="content-panel">
+          <div id="challenge-content">
+            <h2>🎯 Class Challenge</h2>
+            <p class="challenge-intro">Apply what you've learned. Use the Playground to explore each use case, then write up your findings below.</p>
+
+            <div class="challenge-instructions">
+              <h3>Instructions</h3>
+              <ol>
+                <li>Open the <strong>Playground</strong> tab</li>
+                <li>Try each use-case preset (Pumping, Ducking, De-Ess, Glue) and listen with bypass A/B</li>
+                <li>For each, find your own settings — not just the preset — and note what changed</li>
+                <li>Return here and answer the reflection questions below</li>
+                <li>Click <strong>Generate Summary</strong> and submit the output to your instructor</li>
+              </ol>
+            </div>
+
+            <form id="challenge-form">
+              <div class="form-group">
+                <label for="ch-name">Your name:</label>
+                <input type="text" id="ch-name" placeholder="First and last">
+              </div>
+
+              <div class="form-group">
+                <label for="ch-pump">EDM Pumping — what did the kick do to the bass? Describe the pump and the settings you landed on.</label>
+                <textarea id="ch-pump" rows="3" placeholder="Threshold, ratio, attack, release — and what you heard..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="ch-duck">Broadcast Ducking — how does this differ from EDM pumping? Why are slower attacks/releases used?</label>
+                <textarea id="ch-duck" rows="3" placeholder="Compare and contrast..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="ch-deess">De-Ess — what role does the SC HPF play? Why is the key the same signal as the target?</label>
+                <textarea id="ch-deess" rows="3" placeholder="Your explanation..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="ch-glue">Mix Glue — describe what 'glue' sounds like. How is it different from pumping even though both use compression?</label>
+                <textarea id="ch-glue" rows="3" placeholder="Your explanation..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label>Match each scenario to the most appropriate sidechain use case:</label>
+                <div class="scenario-grid">
+                  <div class="scenario-row">
+                    <span>Podcast intro music under a host's voice:</span>
+                    <select class="ch-scenario" data-scenario="podcast">
+                      <option value="">Select...</option>
+                      <option value="pumping">Pumping</option>
+                      <option value="ducking">Ducking</option>
+                      <option value="deess">De-Ess</option>
+                      <option value="glue">Glue</option>
+                    </select>
+                  </div>
+                  <div class="scenario-row">
+                    <span>Four-on-the-floor house track, bass needs space for kick:</span>
+                    <select class="ch-scenario" data-scenario="house">
+                      <option value="">Select...</option>
+                      <option value="pumping">Pumping</option>
+                      <option value="ducking">Ducking</option>
+                      <option value="deess">De-Ess</option>
+                      <option value="glue">Glue</option>
+                    </select>
+                  </div>
+                  <div class="scenario-row">
+                    <span>Lead vocal with harsh "sss" sounds at 6 kHz:</span>
+                    <select class="ch-scenario" data-scenario="harsh">
+                      <option value="">Select...</option>
+                      <option value="pumping">Pumping</option>
+                      <option value="ducking">Ducking</option>
+                      <option value="deess">De-Ess</option>
+                      <option value="glue">Glue</option>
+                    </select>
+                  </div>
+                  <div class="scenario-row">
+                    <span>A drum bus that feels like separate hits, not a unit:</span>
+                    <select class="ch-scenario" data-scenario="drumbus">
+                      <option value="">Select...</option>
+                      <option value="pumping">Pumping</option>
+                      <option value="ducking">Ducking</option>
+                      <option value="deess">De-Ess</option>
+                      <option value="glue">Glue</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="ch-param">Which single control had the biggest audible impact for you? Why?</label>
+                <textarea id="ch-param" rows="2" placeholder="Threshold? Attack? Release? HPF?..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="ch-mistake">What's a sidechain mistake you'd warn a beginner about?</label>
+                <textarea id="ch-mistake" rows="2" placeholder="..."></textarea>
+              </div>
+            </form>
+
+            <div id="challenge-actions">
+              <button id="challenge-generate" class="btn btn-primary">Generate Summary</button>
+              <button id="challenge-copy" class="btn btn-secondary hidden">📋 Copy to Clipboard</button>
+            </div>
+            <div id="challenge-output" class="hidden">
+              <h3>Your Summary</h3>
+              <pre id="challenge-summary"></pre>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /content-area -->
+
+      <!-- Badges Modal -->
+      <div id="badge-modal" class="modal hidden">
+        <div class="modal-content badge-earned">
+          <div class="badge-icon" id="badge-modal-icon"></div>
+          <h2 id="badge-modal-title">Badge Earned!</h2>
+          <p id="badge-modal-desc"></p>
+          <button class="btn btn-primary" id="badge-modal-close">Awesome!</button>
+        </div>
+      </div>
+
+    </section><!-- /main-app -->
+  </div><!-- /app -->
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
