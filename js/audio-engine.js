@@ -345,12 +345,12 @@ function synthNarrator(data, sr, len) {
       const t = i / sr;
       const attack = Math.min(1, t / 0.04);
       const release = Math.min(1, (b.dur - t) / 0.08);
-      const syllable = 0.55 + 0.45 * Math.abs(Math.sin(2 * Math.PI * 4.5 * t));
+      const syllable = 0.55 + 0.45 * Math.abs(Math.sin(2 * Math.PI * 3.0 * t));
       const env = attack * release * syllable;
 
       // Two formants with slight modulation (vowel-ish)
-      const f1 = 600 + 80 * Math.sin(2 * Math.PI * 2 * t);
-      const f2 = 1700 + 200 * Math.sin(2 * Math.PI * 1.3 * t);
+      const f1 = 600 + 40 * Math.sin(2 * Math.PI * 2 * t);
+      const f2 = 1700 + 100 * Math.sin(2 * Math.PI * 1.3 * t);
       const tone = Math.sin(2 * Math.PI * f1 * t) * 0.45
                  + Math.sin(2 * Math.PI * f2 * t) * 0.20;
       const noise = (Math.random() - 0.5) * 0.25;
@@ -402,7 +402,7 @@ function synthVocalSibilance(data, sr, len) {
     const noteIdx = Math.floor((t / noteSec) % notes.length);
     const f = notes[noteIdx];
     // Vibrato
-    const vib = 1 + 0.005 * Math.sin(2 * Math.PI * 5.5 * t);
+    const vib = 1 + 0.0025 * Math.sin(2 * Math.PI * 3.5 * t);
     const tone = Math.sin(2 * Math.PI * f * vib * t) * 0.35
                + Math.sin(2 * Math.PI * f * 2 * vib * t) * 0.12
                + Math.sin(2 * Math.PI * f * 3 * vib * t) * 0.05;
