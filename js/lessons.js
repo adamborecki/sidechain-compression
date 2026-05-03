@@ -126,6 +126,7 @@ export const LESSONS = [
              host needs to step out of the way whenever the host speaks — and step back up the moment they stop.</p>
           <p>Here the <strong>voice</strong> is the key and the <strong>music bed</strong> is the target.</p>
           <p>The pump is invisible — listeners shouldn't notice the music ducking, only that they can clearly hear the host.</p>
+          <p class="note"><strong>Note:</strong> the synthesized voice here is a rough emulation — it sounds robotic and a little crazy. Use your imagination and pretend it's a real announcer; the ducking <em>behavior</em> is what matters.</p>
         `,
         listenFor: 'Toggle Bypass. Without sidechain, the voice fights the music. With it, the music "breathes" around the voice automatically.',
       },
@@ -169,6 +170,7 @@ export const LESSONS = [
              <strong>same vocal</strong> as both key AND target — and applies a <strong>high-pass filter on the key only</strong>.</p>
           <p>The compressor now only "sees" the high frequencies. When sibilance spikes, it ducks the whole vocal — but
              only briefly, only on those moments.</p>
+          <p class="note"><strong>Note:</strong> the synthesized voice here sounds artificial and has heavy added high-frequency content because the "voice" is a mix of pitched tones <em>plus</em> noise — and that noise component represents <em>sibilance</em>. What you might think sounds like a hi-hat is actually meant to be the consonants ("sss", "shh"). A real voice is musical notes (vowels) plus noise (consonants); imagine a real vocalist and the de-essing concept is the same.</p>
         `,
         listenFor: 'Bypass off, you should hear sharp "sss" peaks. With it on, the peaks are tamed but the body of the vocal is untouched.',
       },
@@ -246,6 +248,17 @@ export const LESSONS = [
           </ul>
           <p>The famous "SSL bus compressor" sound is exactly this: a 2:1 ratio, ~30 ms attack, auto release, on the master bus. You can hear it on countless records from the '80s onward.</p>
         `,
+        question: {
+          q: 'Why does glue compression use medium attack (10–30 ms) and a low ratio (1.5:1 to 2:1)?',
+          options: [
+            'To duck the bass under the kick aggressively',
+            'To round transients gently and let mix elements swell back together for cohesion',
+            'To remove sibilance from vocals',
+            'To make the master bus as loud as possible',
+          ],
+          correct: 1,
+          explain: 'Glue is subtle: a low ratio plus medium attack preserves transients while gently rounding peaks; the release lets everything swell back up together, which the ear hears as cohesion.',
+        },
       },
     ],
   },

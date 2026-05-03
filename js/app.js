@@ -26,7 +26,23 @@ const state = Object.assign({
   lessonProgress: {}, // {lessonId: stepIndex completed}
   bestQuizPct: 0,
   quizCorrectIds: [], // question texts answered correctly across runs
+  sessionId: null,
+  sessionStartedAt: null,
+  totalSessionMs: 0,
+  lessonDwellMs: {},          // { lessonId: ms }
+  lastQuizRun: null,          // { startedAt, finishedAt, scorePct, perQuestion: [...] }
+  challengeFormTiming: {},    // { fieldId: { firstFocus, lastEdit } }
+  playgroundCounts: { usecaseLoads: 0, presetClicks: 0, bypassToggles: 0 },
 }, loadState());
+
+if (!state.sessionId) {
+  state.sessionId = (crypto.randomUUID ? crypto.randomUUID() : ('s-' + Math.random().toString(36).slice(2) + Date.now().toString(36)));
+  state.sessionStartedAt = new Date().toISOString();
+  saveState(state);
+}
+if (!state.playgroundCounts) state.playgroundCounts = { usecaseLoads: 0, presetClicks: 0, bypassToggles: 0 };
+if (!state.lessonDwellMs) state.lessonDwellMs = {};
+if (!state.challengeFormTiming) state.challengeFormTiming = {};
 
 /* ---------- Knob mappings (slider 0..1 ↔ engine value) ---------- */
 const Knobs = {
@@ -75,6 +91,14 @@ class App {
   }
 
   async start() {
+    this._tickStart = Date.now();
+    const flush = () => {
+      state.totalSessionMs += Date.now() - this._tickStart;
+      this._tickStart = Date.now();
+      saveState(state);
+    };
+    window.addEventListener('beforeunload', flush);
+    setInterval(flush, 30_000);
     document.getElementById('start-btn').addEventListener('click', () => this._begin());
   }
 
@@ -138,7 +162,11 @@ class App {
     playBtn.addEventListener('click', () => this._togglePlay());
     stopBtn.addEventListener('click', () => this._stop());
     loopT.addEventListener('change', () => this.engine.setLoop(loopT.checked));
-    bypassT.addEventListener('change', () => this.engine.setBypass(bypassT.checked));
+    bypassT.addEventListener('change', () => {
+      this.engine.setBypass(bypassT.checked);
+      state.playgroundCounts.bypassToggles++;
+      saveState(state);
+    });
     masterVol.addEventListener('input', () => {
       const v = parseFloat(masterVol.value);
       this.engine.setMasterVolume(v);
@@ -155,14 +183,40 @@ class App {
 
     // Use-case buttons
     for (const btn of document.querySelectorAll('.usecase-btn')) {
-      btn.addEventListener('click', () => this._loadUseCase(btn.dataset.usecase));
+      btn.addEventListener('click', () => {
+        this._loadUseCase(btn.dataset.usecase);
+        state.playgroundCounts.usecaseLoads++;
+        saveState(state);
+      });
     }
 
     // Presets
     for (const btn of document.querySelectorAll('.preset-btn')) {
       btn.addEventListener('click', () => {
         const p = PRESETS[btn.dataset.preset];
-        if (p) this._applyParams(p);
+        if (p) {
+          this._applyParams(p);
+          state.playgroundCounts.presetClicks++;
+          saveState(state);
+        }
+      });
+    }
+
+    // Challenge form field timing
+    for (const id of ['ch-name','ch-pump','ch-duck','ch-deess','ch-glue','ch-param','ch-mistake']) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.addEventListener('focus', () => {
+        if (!state.challengeFormTiming[id]) state.challengeFormTiming[id] = {};
+        if (!state.challengeFormTiming[id].firstFocus) {
+          state.challengeFormTiming[id].firstFocus = new Date().toISOString();
+          saveState(state);
+        }
+      });
+      el.addEventListener('input', () => {
+        if (!state.challengeFormTiming[id]) state.challengeFormTiming[id] = {};
+        state.challengeFormTiming[id].lastEdit = new Date().toISOString();
+        saveState(state);
       });
     }
 
@@ -321,6 +375,20 @@ class App {
   _renderStep() {
     const lesson = LESSONS[this.lessonIdx];
     const step = lesson.steps[this.stepIdx];
+
+    // Lesson dwell tracking — accrue time spent on prior lesson when switching
+    const newId = lesson.id;
+    const now = Date.now();
+    if (this._currentLessonId && this._currentLessonId !== newId && this._currentLessonStart) {
+      state.lessonDwellMs[this._currentLessonId] =
+        (state.lessonDwellMs[this._currentLessonId] || 0) + (now - this._currentLessonStart);
+      saveState(state);
+    }
+    if (this._currentLessonId !== newId) {
+      this._currentLessonId = newId;
+      this._currentLessonStart = now;
+    }
+
     document.getElementById('lesson-title').textContent = lesson.title;
     document.getElementById('step-counter').textContent = `Step ${this.stepIdx + 1} of ${lesson.steps.length}`;
     document.getElementById('step-text').innerHTML = step.text || '';
@@ -522,6 +590,9 @@ class App {
       idx: 0,
       correct: 0,
       results: [],
+      startedAt: new Date().toISOString(),
+      perQuestion: [],
+      _qStart: Date.now(),
     };
     document.getElementById('quiz-start').classList.add('hidden');
     document.getElementById('quiz-results').classList.add('hidden');
@@ -554,6 +625,13 @@ class App {
     const q = this.quiz.questions[this.quiz.idx];
     const correct = i === q.correct;
     this.quiz.results.push({ q: q.q, correct });
+    this.quiz.perQuestion.push({
+      q: q.q,
+      chosen: q.options[i],
+      correct_text: q.options[q.correct],
+      correct,
+      ms: Date.now() - this.quiz._qStart,
+    });
     if (correct) this.quiz.correct++;
 
     const ans = document.getElementById('quiz-answers');
@@ -572,6 +650,7 @@ class App {
 
   _quizNext() {
     this.quiz.idx++;
+    this.quiz._qStart = Date.now();
     if (this.quiz.idx >= this.quiz.questions.length) this._quizFinish();
     else this._quizRender();
   }
@@ -583,9 +662,15 @@ class App {
     const pct = (this.quiz.correct / this.quiz.questions.length) * 100;
     document.getElementById('quiz-final-score').textContent = `${Math.round(pct)}%`;
 
+    state.lastQuizRun = {
+      startedAt: this.quiz.startedAt,
+      finishedAt: new Date().toISOString(),
+      scorePct: pct,
+      perQuestion: this.quiz.perQuestion,
+    };
+
     if (pct > state.bestQuizPct) {
       state.bestQuizPct = pct;
-      saveState(state);
     }
 
     state.score += this.quiz.correct * 3;
@@ -614,47 +699,129 @@ class App {
   }
 
   /* ---------- Challenge ---------- */
-  _chGenerate() {
+  async _chGenerate() {
     const get = (id) => document.getElementById(id).value.trim();
     const scenarios = {};
     for (const sel of document.querySelectorAll('.ch-scenario')) {
       scenarios[sel.dataset.scenario] = sel.value || '(unanswered)';
     }
-    const summary = `==============================
-SIDECHAIN COMPRESSION — CLASS CHALLENGE
-==============================
-Name: ${get('ch-name') || '(unnamed)'}
-Date: ${new Date().toISOString().slice(0, 10)}
+    const fmtMs = (ms) => {
+      if (ms == null) return 'n/a';
+      if (ms < 1000) return ms + 'ms';
+      const s = ms / 1000;
+      if (s < 60) return s.toFixed(1) + 's';
+      const m = Math.floor(s / 60);
+      const rs = Math.round(s - m * 60);
+      return `${m}m ${rs}s`;
+    };
+    const now = new Date();
 
-EDM PUMPING
-${get('ch-pump') || '(blank)'}
+    // Flush current session tick + lesson dwell before generating
+    state.totalSessionMs += Date.now() - this._tickStart;
+    this._tickStart = Date.now();
+    if (this._currentLessonId && this._currentLessonStart) {
+      state.lessonDwellMs[this._currentLessonId] =
+        (state.lessonDwellMs[this._currentLessonId] || 0) + (Date.now() - this._currentLessonStart);
+      this._currentLessonStart = Date.now();
+    }
+    saveState(state);
 
-BROADCAST DUCKING
-${get('ch-duck') || '(blank)'}
+    const lessonLines = LESSONS.map(l => {
+      const dwell = state.lessonDwellMs[l.id] || 0;
+      const completedSteps = state.lessonProgress[l.id] || 0;
+      const totalSteps = l.steps.length;
+      const status = completedSteps >= totalSteps ? 'completed' : `${completedSteps}/${totalSteps} steps`;
+      return `  - ${l.id} ("${l.title}"): ${status}, dwell ${fmtMs(dwell)}`;
+    }).join('\n');
 
-DE-ESSING
-${get('ch-deess') || '(blank)'}
+    const lessonsCompletedCount = LESSONS.reduce((acc, l) => {
+      return acc + ((state.lessonProgress[l.id] || 0) >= l.steps.length ? 1 : 0);
+    }, 0);
 
-MIX GLUE
-${get('ch-glue') || '(blank)'}
+    const quizLines = state.lastQuizRun
+      ? state.lastQuizRun.perQuestion.map((p, i) =>
+          `  Q${i+1} [${p.correct ? '✓' : '✗'}] (${fmtMs(p.ms)}) "${p.q}"\n` +
+          `      chose:   "${p.chosen}"\n` +
+          `      correct: "${p.correct_text}"`).join('\n')
+      : '  (no completed quiz run recorded)';
 
-SCENARIO MATCHING
-- Podcast intro music under host: ${scenarios.podcast}
-- House track, bass needs space for kick: ${scenarios.house}
-- Vocal with harsh sss at 6kHz: ${scenarios.harsh}
-- Drum bus that feels like separate hits: ${scenarios.drumbus}
+    const formTimingEntries = Object.entries(state.challengeFormTiming);
+    const formTiming = formTimingEntries.length
+      ? formTimingEntries.map(
+          ([id, t]) => `  ${id}: firstFocus=${t.firstFocus || 'n/a'}  lastEdit=${t.lastEdit || 'n/a'}`
+        ).join('\n')
+      : '  (no field timing recorded)';
 
-MOST IMPACTFUL CONTROL
-${get('ch-param') || '(blank)'}
+    const body = [
+      '==============================',
+      'SIDECHAIN COMPRESSION — CLASS CHALLENGE',
+      '==============================',
+      `Session ID:        ${state.sessionId}`,
+      `Session started:   ${state.sessionStartedAt}`,
+      `Total time in app: ${fmtMs(state.totalSessionMs)}`,
+      `Generated at:      ${now.toISOString()}`,
+      `Name:              ${get('ch-name') || '(unnamed)'}`,
+      '',
+      '--- WRITTEN ANSWERS ---',
+      `EDM PUMPING:`,
+      `${get('ch-pump') || '(blank)'}`,
+      '',
+      `BROADCAST DUCKING:`,
+      `${get('ch-duck') || '(blank)'}`,
+      '',
+      `DE-ESSING:`,
+      `${get('ch-deess') || '(blank)'}`,
+      '',
+      `MIX GLUE:`,
+      `${get('ch-glue') || '(blank)'}`,
+      '',
+      `MOST IMPACTFUL CONTROL:`,
+      `${get('ch-param') || '(blank)'}`,
+      '',
+      `WARNING TO BEGINNER:`,
+      `${get('ch-mistake') || '(blank)'}`,
+      '',
+      '--- SCENARIO MATCHING ---',
+      `  Podcast intro music under host:    ${scenarios.podcast}`,
+      `  Four-on-the-floor house track:     ${scenarios.house}`,
+      `  Vocal with harsh "sss" at 6 kHz:   ${scenarios.harsh}`,
+      `  Drum bus that feels like hits:     ${scenarios.drumbus}`,
+      '',
+      '--- LESSON ENGAGEMENT ---',
+      lessonLines,
+      `Total lessons completed: ${lessonsCompletedCount} / ${LESSONS.length}`,
+      '',
+      '--- QUIZ DETAIL (last run) ---',
+      state.lastQuizRun ? `Started:   ${state.lastQuizRun.startedAt}` : 'Started:   (none)',
+      state.lastQuizRun ? `Finished:  ${state.lastQuizRun.finishedAt}` : 'Finished:  (none)',
+      state.lastQuizRun ? `Score:     ${Math.round(state.lastQuizRun.scorePct)}%` : 'Score:     (none)',
+      `Best ever: ${Math.round(state.bestQuizPct)}%`,
+      quizLines,
+      '',
+      '--- CHALLENGE FORM TIMING ---',
+      formTiming,
+      '',
+      '--- PLAYGROUND USAGE ---',
+      `Use-case loads:   ${state.playgroundCounts.usecaseLoads}`,
+      `Preset clicks:    ${state.playgroundCounts.presetClicks}`,
+      `Bypass toggles:   ${state.playgroundCounts.bypassToggles}`,
+      '',
+      `Badges earned: ${state.badges.join(', ') || '(none)'}`,
+      '==============================',
+    ].join('\n');
 
-WARNING TO A BEGINNER
-${get('ch-mistake') || '(blank)'}
+    // Tamper-evident SHA-256 hash over body
+    let hex = '(crypto.subtle unavailable in this context)';
+    try {
+      const enc = new TextEncoder().encode(body);
+      const digest = await crypto.subtle.digest('SHA-256', enc);
+      hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (err) {
+      console.warn('SHA-256 unavailable:', err);
+    }
 
-==============================
-QUIZ BEST: ${Math.round(state.bestQuizPct)}%
-LESSONS COMPLETED: ${Object.keys(state.lessonProgress).length} / ${LESSONS.length}
-BADGES: ${state.badges.join(', ') || '(none)'}
-==============================`;
+    const summary = body + `\nINTEGRITY HASH (do not edit): ${hex}\n`;
+
     document.getElementById('challenge-summary').textContent = summary;
     document.getElementById('challenge-output').classList.remove('hidden');
     document.getElementById('challenge-copy').classList.remove('hidden');
