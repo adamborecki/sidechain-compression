@@ -77,7 +77,7 @@ export const LESSONS = [
             <li><strong>Rhythmic groove</strong> — the audible swell adds movement and energy.</li>
           </ul>
         `,
-        listenFor: 'Click play, then toggle Bypass on/off. Without sidechain, the bass and kick fight. With it, the kick is crisp and the bass "breathes" between kicks.',
+        listenFor: 'Ensure the "key" (sidechain in) is set to the Kick, and the target (compressed) is set to Bass (Sustained). Click play, then toggle Bypass on/off. Without sidechain, the bass and kick fight. With it, the kick is crisp and the bass "breathes" between kicks.',
       },
       {
         usecase: 'pumping',
@@ -141,7 +141,7 @@ export const LESSONS = [
           </ul>
           <p>The whole point is that listeners <em>don't notice</em> the compressor working. If you hear it pump, you've gone too far.</p>
         `,
-        controls: ['threshold', 'attack', 'release'],
+        controls: ['threshold', 'ratio', 'attack', 'release'],
       },
       {
         text: `
@@ -151,6 +151,17 @@ export const LESSONS = [
              a few milliseconds before the voice arrives. We're not implementing that here, but it's why pro broadcast
              ducking sounds even more transparent than what you'll get in a basic plugin.</p>
         `,
+        question: {
+          q: 'Why does broadcast ducking use a slow attack (20–100 ms) instead of a fast one?',
+          options: [
+            'A fast attack would reduce gain reduction too much',
+            'A slow attack lets the music fade down gradually so listeners don\'t notice the duck',
+            'Slow attack preserves the kick transient',
+            'Attack time has no effect on how noticeable the ducking sounds',
+          ],
+          correct: 1,
+          explain: 'The whole goal of broadcast ducking is transparency. A fast attack causes an abrupt, jarring drop in the music the moment the host speaks. A slow attack eases the music down gradually — listeners hear the voice clearly without noticing the music moving.',
+        },
       },
     ],
   },
@@ -219,9 +230,13 @@ export const LESSONS = [
         text: `
           <p>The fourth use case is subtler. On a drum bus or full mix, a gentle compressor can "glue" the elements
              together — making them feel like one cohesive thing rather than separate parts.</p>
-          <p>Here the key and target are usually the <strong>same</strong> signal — the bus itself triggers the compression on itself.
-             It's not really sidechain in the strictest sense, but it's the same compressor circuit, and many plugins
-             let you swap in an external key for finer control.</p>
+          <p>Be clear on this: <strong>mix glue is not sidechain compression.</strong> The key and target are the
+             same signal — the bus compresses itself. That's just normal compression on a bus.</p>
+          <p>So why is it in this lesson? Because the SC HPF trick from de-essing applies here too. A big kick
+             or bass note hitting a bus compressor can trigger a clamp-down that squashes the whole mix — not what
+             you want. High-passing the key so the compressor ignores low-end energy is exactly the same technique:
+             frequency-selective triggering. That's when bus compression becomes genuine sidechain compression, and
+             it's a move you'll find on professional mix buses everywhere.</p>
         `,
         listenFor: 'Toggle Bypass. The compressed version should feel slightly more "together" — drums and bass moving as a unit.',
       },
@@ -230,14 +245,15 @@ export const LESSONS = [
         text: `
           <p>For glue, settings are gentle:</p>
           <ul>
+            <li><strong>Threshold</strong> — set so you're only getting 1–3 dB of gain reduction on average.</li>
             <li><strong>Low ratio</strong> (1.5:1 to 2:1)</li>
             <li><strong>Medium attack</strong> (10–30 ms) so transients pass through</li>
             <li><strong>Medium-slow release</strong> (100–300 ms) — often "auto" on classic glue compressors</li>
-            <li><strong>1–3 dB</strong> of gain reduction average — a hint, not a clamp</li>
+            <li><strong>SC HPF</strong> — raise to ~80–100 Hz so a big kick or bass note doesn't over-trigger the compressor and clamp the whole mix.</li>
           </ul>
           <p>The output should look only slightly different from the input. Use the makeup gain to bring level back up after compression.</p>
         `,
-        controls: ['ratio', 'attack', 'release', 'makeup'],
+        controls: ['threshold', 'ratio', 'attack', 'release', 'makeup', 'hpf'],
       },
       {
         text: `
